@@ -235,3 +235,58 @@ func combineAddrAndPort(addr netip.Addr, port uint16) string {
 		return addr.String() + ipPortSeparator + strPort
 	}
 }
+
+type NodeBGPPeerInterfaceKey struct {
+	Nodename      string `json:"-" validate:"omitempty"`
+	PeerInterface string `json:"-" validate:"required"`
+	Port          uint16 `json:"-" validate:"omitempty"`
+}
+
+func (key NodeBGPPeerInterfaceKey) defaultPath() (string, error) {
+	if key.PeerInterface == "" {
+		return "", errors.ErrorInsufficientIdentifiers{Name: "peerInterface"}
+	}
+	if key.Nodename == "" {
+		return "", errors.ErrorInsufficientIdentifiers{Name: "node"}
+	}
+	return fmt.Sprintf("/calico/bgp/v1/host/%s/peer_iface_v6/%s", key.Nodename, combineInterfaceAndPort(key.PeerInterface, key.Port)), nil
+}
+
+func (key NodeBGPPeerInterfaceKey) defaultDeletePath() (string, error)          { return key.defaultPath() }
+func (key NodeBGPPeerInterfaceKey) defaultDeleteParentPaths() ([]string, error) { return nil, nil }
+func (key NodeBGPPeerInterfaceKey) valueType() (reflect.Type, error)            { return typeBGPPeer, nil }
+func (key NodeBGPPeerInterfaceKey) parseValue(rawData []byte) (any, error) {
+	return parseJSONPointer[BGPPeer](key, rawData)
+}
+func (key NodeBGPPeerInterfaceKey) String() string {
+	return fmt.Sprintf("BGPPeer(node=%s, interface=%s, port=%d)", key.Nodename, key.PeerInterface, key.Port)
+}
+
+type GlobalBGPPeerInterfaceKey struct {
+	PeerInterface string `json:"-" validate:"required"`
+	Port          uint16 `json:"-" validate:"omitempty"`
+}
+
+func (key GlobalBGPPeerInterfaceKey) defaultPath() (string, error) {
+	if key.PeerInterface == "" {
+		return "", errors.ErrorInsufficientIdentifiers{Name: "peerInterface"}
+	}
+	return fmt.Sprintf("/calico/bgp/v1/global/peer_iface_v6/%s", combineInterfaceAndPort(key.PeerInterface, key.Port)), nil
+}
+
+func (key GlobalBGPPeerInterfaceKey) defaultDeletePath() (string, error)          { return key.defaultPath() }
+func (key GlobalBGPPeerInterfaceKey) defaultDeleteParentPaths() ([]string, error) { return nil, nil }
+func (key GlobalBGPPeerInterfaceKey) valueType() (reflect.Type, error)            { return typeBGPPeer, nil }
+func (key GlobalBGPPeerInterfaceKey) parseValue(rawData []byte) (any, error) {
+	return parseJSONPointer[BGPPeer](key, rawData)
+}
+func (key GlobalBGPPeerInterfaceKey) String() string {
+	return fmt.Sprintf("BGPPeer(global, interface=%s, port=%d)", key.PeerInterface, key.Port)
+}
+
+func combineInterfaceAndPort(iface string, port uint16) string {
+	if port == 0 || port == defaultPort {
+		return iface
+	}
+	return iface + ipPortSeparator + strconv.Itoa(int(port))
+}

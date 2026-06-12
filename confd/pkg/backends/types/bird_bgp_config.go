@@ -43,6 +43,7 @@ type BirdBGPConfig struct {
 type BirdBGPPeer struct {
 	Name            string
 	IP              string
+	Interface       string
 	Port            string
 	ASNumber        string
 	LocalASNumber   string

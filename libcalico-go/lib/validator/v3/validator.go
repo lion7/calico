@@ -94,7 +94,7 @@ var (
 	largeCommunity                = regexp.MustCompile(`^(\d+):(\d+):(\d+)$`)
 	number                        = regexp.MustCompile(`(\d+)`)
 	IPv4PortFormat                = regexp.MustCompile(`^(\d+).(\d+).(\d+).(\d+):(\d+)$`)
-	IPv6PortFormat                = regexp.MustCompile(`^\[[0-9a-fA-F:.]+\]:(\d+)$`)
+	IPv6PortFormat                = regexp.MustCompile(`^\[[0-9a-fA-F:.%]+\]:(\d+)$`)
 	reasonString                  = "Reason: "
 	poolUnstictCIDR               = "IP pool CIDR is not strictly masked"
 	overlapsV4LinkLocal           = "IP pool range overlaps with IPv4 Link Local range 169.254.0.0/16"
@@ -706,7 +706,7 @@ func processIPPort(ipPort string) (string, int, bool) {
 			}
 		}
 
-		parsedIP := net.ParseIP(ipStr)
+		parsedIP := net.ParseIP(stripIPv6Zone(ipStr))
 		if parsedIP == nil {
 			log.Debugf("PeerIP value is invalid.")
 			return "", 0, false
@@ -1192,12 +1192,40 @@ func validateBGPPeerSpec(structLevel validator.StructLevel) {
 	// "reachableBy requires peerIP" and "keepOriginalNextHop vs nextHopMode"
 	// are handled by CEL XValidation rules on BGPPeerSpec.
 
+	peerAddrStr, _, peerIPOK := processIPPort(ps.PeerIP)
+	peerAddrHadZone := strings.Contains(peerAddrStr, "%")
+	peerAddrStr = stripIPv6Zone(peerAddrStr)
+
+	if peerAddrHadZone {
+		peerAddr := net.ParseIP(peerAddrStr)
+		if peerAddr == nil || peerAddr.To4() != nil || !peerAddr.IsLinkLocalUnicast() {
+			structLevel.ReportError(reflect.ValueOf(ps.PeerIP), "PeerIP", "",
+				reason("scoped PeerIP can only be used with an IPv6 link-local address"), "")
+		}
+	}
+
+	if ps.PeerInterface != "" {
+		if ps.PeerInterface == "*" {
+			structLevel.ReportError(reflect.ValueOf(ps.PeerInterface), "PeerInterface", "",
+				reason("PeerInterface must be a concrete interface name"), "")
+		}
+		if ps.PeerIP != "" {
+			if !peerIPOK {
+				return
+			}
+			peerAddr := net.ParseIP(peerAddrStr)
+			if peerAddr == nil || peerAddr.To4() != nil || !peerAddr.IsLinkLocalUnicast() {
+				structLevel.ReportError(reflect.ValueOf(ps.PeerInterface), "PeerInterface", "",
+					reason("PeerInterface can only be used with an IPv6 link-local PeerIP or without PeerIP for unnumbered peering"), "")
+			}
+		}
+	}
+
 	// Address family matching between ReachableBy and PeerIP cannot be
 	// expressed in CEL without ip() (requires k8s 1.31+), so it stays in Go.
 	if ps.ReachableBy != "" && ps.PeerIP != "" {
 		reachableByAddr := cnet.ParseIP(ps.ReachableBy)
-		peerAddrStr, _, ok := processIPPort(ps.PeerIP)
-		if ok && reachableByAddr != nil {
+		if peerIPOK && reachableByAddr != nil {
 			peerAddr := cnet.ParseIP(peerAddrStr)
 			if peerAddr != nil && reachableByAddr.Version() != peerAddr.Version() {
 				structLevel.ReportError(reflect.ValueOf(ps.ReachableBy), "ReachableBy", "",
@@ -1205,6 +1233,14 @@ func validateBGPPeerSpec(structLevel validator.StructLevel) {
 			}
 		}
 	}
+}
+
+func stripIPv6Zone(addr string) string {
+	host, zone, ok := strings.Cut(addr, "%")
+	if ok && zone != "" && strings.Contains(host, ":") {
+		return host
+	}
+	return addr
 }
 
 // validateReachableByField validates that reachableBy value, the address of the

@@ -1458,6 +1458,15 @@ spec:
                     with ListenPort set in BGPConfiguration, then we use that port to peer.
                   maxLength: 64
                   type: string
+                peerInterface:
+                  description: |-
+                    The interface used for IPv6 link-local or unnumbered BGP peering. When set
+                    with PeerIP, PeerIP must be an IPv6 link-local address and the interface is
+                    used as its zone. When set without PeerIP, Calico configures an IPv6 BGP
+                    unnumbered peering over this interface using BIRD's interface neighbor form.
+                  maxLength: 15
+                  pattern: ^[a-zA-Z0-9_.-]{1,15}$
+                  type: string
                 peerSelector:
                   description: |-
                     Selector for the remote nodes to peer with.  When this is set, the PeerIP and

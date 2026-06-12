@@ -1723,6 +1723,13 @@ func schema_pkg_apis_projectcalico_v3_BGPPeerSpec(ref common.ReferenceCallback) 
 							Format:      "",
 						},
 					},
+					"peerInterface": {
+						SchemaProps: spec.SchemaProps{
+							Description: "The interface used for IPv6 link-local or unnumbered BGP peering. When set with PeerIP, PeerIP must be an IPv6 link-local address and the interface is used as its zone. When set without PeerIP, Calico configures an IPv6 BGP unnumbered peering over this interface using BIRD's interface neighbor form.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"asNumber": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The AS Number of the peer.",

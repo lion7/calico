@@ -27,6 +27,11 @@ type BGPPeerSpecApplyConfiguration struct {
 	// If optional port number is not set, and this peer IP and ASNumber belongs to a calico/node
 	// with ListenPort set in BGPConfiguration, then we use that port to peer.
 	PeerIP *string `json:"peerIP,omitempty"`
+	// The interface used for IPv6 link-local or unnumbered BGP peering. When set
+	// with PeerIP, PeerIP must be an IPv6 link-local address and the interface is
+	// used as its zone. When set without PeerIP, Calico configures an IPv6 BGP
+	// unnumbered peering over this interface using BIRD's interface neighbor form.
+	PeerInterface *string `json:"peerInterface,omitempty"`
 	// The AS Number of the peer.
 	ASNumber *numorstring.ASNumber `json:"asNumber,omitempty"`
 	// The optional Local AS Number to use when peering with this remote peer.
@@ -116,6 +121,14 @@ func (b *BGPPeerSpecApplyConfiguration) WithNodeSelector(value string) *BGPPeerS
 // If called multiple times, the PeerIP field is set to the value of the last call.
 func (b *BGPPeerSpecApplyConfiguration) WithPeerIP(value string) *BGPPeerSpecApplyConfiguration {
 	b.PeerIP = &value
+	return b
+}
+
+// WithPeerInterface sets the PeerInterface field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the PeerInterface field is set to the value of the last call.
+func (b *BGPPeerSpecApplyConfiguration) WithPeerInterface(value string) *BGPPeerSpecApplyConfiguration {
+	b.PeerInterface = &value
 	return b
 }
 

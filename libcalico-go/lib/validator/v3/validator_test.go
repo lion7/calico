@@ -2616,6 +2616,27 @@ func init() {
 		Entry("should reject invalid BGPPeerSpec when port is set with empty IP in PeerIP (IPv6)", api.BGPPeerSpec{
 			PeerIP: "[]:8552",
 		}, false),
+		Entry("should accept BGPPeerSpec with IPv6 link-local PeerIP and PeerInterface", api.BGPPeerSpec{
+			PeerIP:        "fe80::2ec8:1bff:feab:9e54",
+			PeerInterface: "eno1",
+		}, true),
+		Entry("should accept BGPPeerSpec with scoped IPv6 link-local PeerIP", api.BGPPeerSpec{
+			PeerIP: "fe80::2ec8:1bff:feab:9e54%eno1",
+		}, true),
+		Entry("should accept BGPPeerSpec with PeerInterface for unnumbered peering", api.BGPPeerSpec{
+			PeerInterface: "eno1",
+		}, true),
+		Entry("should reject BGPPeerSpec with IPv4 PeerIP and PeerInterface", api.BGPPeerSpec{
+			PeerIP:        "192.168.1.1",
+			PeerInterface: "eno1",
+		}, false),
+		Entry("should reject BGPPeerSpec with global IPv6 PeerIP and PeerInterface", api.BGPPeerSpec{
+			PeerIP:        "2001:db8::1",
+			PeerInterface: "eno1",
+		}, false),
+		Entry("should reject BGPPeerSpec with invalid PeerInterface", api.BGPPeerSpec{
+			PeerInterface: "bad/interface",
+		}, false),
 
 		// BGPPeer SourceAddress
 		Entry("BGPPeer with valid SourceAddress UseNodeIP", &api.BGPPeer{

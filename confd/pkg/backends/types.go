@@ -8,6 +8,7 @@ import (
 
 type BGPPeer struct {
 	PeerIP          net.IP               `json:"ip"`
+	PeerInterface   string               `json:"interface,omitempty"`
 	ASNum           numorstring.ASNumber `json:"as_num,string"`
 	LocalASNum      numorstring.ASNumber `json:"local_as_num,string"`
 	RRClusterID     string               `json:"rr_cluster_id"`

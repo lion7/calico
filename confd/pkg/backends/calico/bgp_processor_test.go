@@ -1438,6 +1438,74 @@ func TestProcessGlobalPeers_IPv6Peer(t *testing.T) {
 	assert.Equal(t, "fd00::1", config.Peers[0].SourceAddr)
 }
 
+func TestProcessGlobalPeers_IPv6UnnumberedPeer(t *testing.T) {
+	originalNodeName := NodeName
+	NodeName = "node-1"
+	defer func() { NodeName = originalNodeName }()
+
+	peerData := map[string]any{
+		"interface": "eno1",
+		"as_num":    "65000",
+	}
+	peerDataJSON, _ := json.Marshal(peerData)
+
+	cache := map[string]string{
+		"/calico/bgp/v1/global/as_num":             "64512",
+		"/calico/bgp/v1/global/peer_iface_v6/eno1": string(peerDataJSON),
+		"/calico/bgp/v1/host/node-1/ip_addr_v6":    "fd00::1",
+	}
+
+	c := newTestClient(cache, nil)
+
+	config := &types.BirdBGPConfig{
+		NodeIPv6: "fd00::1",
+		ASNumber: "64512",
+	}
+
+	err := c.processGlobalPeers(config, "", 6)
+	require.NoError(t, err)
+
+	require.Len(t, config.Peers, 1)
+	assert.Empty(t, config.Peers[0].IP)
+	assert.Equal(t, "eno1", config.Peers[0].Interface)
+	assert.Equal(t, "65000", config.Peers[0].ASNumber)
+	assert.Contains(t, config.Peers[0].Name, "Global_interface_eno1")
+}
+
+func TestProcessNodePeers_IPv6LinkLocalScopedPeer(t *testing.T) {
+	originalNodeName := NodeName
+	NodeName = "node-1"
+	defer func() { NodeName = originalNodeName }()
+
+	peerData := map[string]any{
+		"ip":        "fe80::100",
+		"interface": "eno1",
+		"as_num":    "65001",
+	}
+	peerDataJSON, _ := json.Marshal(peerData)
+
+	cache := map[string]string{
+		"/calico/bgp/v1/global/as_num":                 "64512",
+		"/calico/bgp/v1/host/node-1/ip_addr_v6":        "fd00::1",
+		"/calico/bgp/v1/host/node-1/peer_v6/fe80::100": string(peerDataJSON),
+	}
+
+	c := newTestClient(cache, nil)
+
+	config := &types.BirdBGPConfig{
+		NodeIPv6: "fd00::1",
+		ASNumber: "64512",
+	}
+
+	err := c.processNodePeers(config, "", 6)
+	require.NoError(t, err)
+
+	require.Len(t, config.Peers, 1)
+	assert.Equal(t, "fe80::100", config.Peers[0].IP)
+	assert.Equal(t, "eno1", config.Peers[0].Interface)
+	assert.Equal(t, "65001", config.Peers[0].ASNumber)
+}
+
 func TestProcessGlobalPeers_WithPassword(t *testing.T) {
 	originalNodeName := NodeName
 	NodeName = "node-1"
