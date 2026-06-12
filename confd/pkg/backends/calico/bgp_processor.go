@@ -353,7 +353,7 @@ func (c *client) processMeshPeers(pc *processorContext, config *types.BirdBGPCon
 		}
 
 		// Skip ourselves
-		if peerIP == currentNodeIP {
+		if peerIP != "" && peerIP == currentNodeIP {
 			continue
 		}
 
@@ -430,6 +430,10 @@ func (c *client) processGlobalPeers(config *types.BirdBGPConfig, nodeClusterID s
 	peerPath := "/calico/bgp/v1/global/peer_v4"
 	if ipVersion == 6 {
 		peerPath = "/calico/bgp/v1/global/peer_v6"
+		if err := c.processPeersFromPath(peerPath, "Global", config, nodeClusterID, ipVersion); err != nil {
+			return err
+		}
+		return c.processPeersFromPath("/calico/bgp/v1/global/peer_iface_v6", "Global", config, nodeClusterID, ipVersion)
 	}
 	return c.processPeersFromPath(peerPath, "Global", config, nodeClusterID, ipVersion)
 }
@@ -439,6 +443,10 @@ func (c *client) processNodePeers(config *types.BirdBGPConfig, nodeClusterID str
 	peerPath := fmt.Sprintf("/calico/bgp/v1/host/%s/peer_v4", NodeName)
 	if ipVersion == 6 {
 		peerPath = fmt.Sprintf("/calico/bgp/v1/host/%s/peer_v6", NodeName)
+		if err := c.processPeersFromPath(peerPath, "Node", config, nodeClusterID, ipVersion); err != nil {
+			return err
+		}
+		return c.processPeersFromPath(fmt.Sprintf("/calico/bgp/v1/host/%s/peer_iface_v6", NodeName), "Node", config, nodeClusterID, ipVersion)
 	}
 	return c.processPeersFromPath(peerPath, "Node", config, nodeClusterID, ipVersion)
 }
@@ -502,8 +510,12 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 
 	peerIP := peer.PeerIP.String()
 	if peerIP == "<nil>" || peerIP == "" {
-		logc.Debugf("buildPeerFromData: no IP found in peer data, peerIP=%s", peerIP)
-		return nil
+		if ipVersion == 6 && peer.PeerInterface != "" {
+			peerIP = ""
+		} else {
+			logc.Debugf("buildPeerFromData: no IP found in peer data, peerIP=%s", peerIP)
+			return nil
+		}
 	}
 
 	// Skip ourselves - check appropriate IP based on version
@@ -511,16 +523,18 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 	if ipVersion == 6 {
 		currentNodeIP = config.NodeIPv6
 	}
-	if peerIP == currentNodeIP {
+	if peerIP != "" && peerIP == currentNodeIP {
 		logc.Debugf("buildPeerFromData: skipping ourselves (peerIP=%s, currentNodeIP=%s)", peerIP, currentNodeIP)
 		return nil
 	}
 
 	logc.Debugf("buildPeerFromData: building peer for IP=%s, prefix=%s", peerIP, prefix)
 
-	// Generate peer name based on IP version
+	// Generate peer name based on IP version or interface for unnumbered peers.
 	var peerName string
-	if ipVersion == 4 {
+	if peerIP == "" {
+		peerName = fmt.Sprintf("%s_interface_%s", prefix, strings.NewReplacer(".", "_", ":", "_", "-", "_").Replace(peer.PeerInterface))
+	} else if ipVersion == 4 {
 		peerName = fmt.Sprintf("%s_%s", prefix, strings.ReplaceAll(peerIP, ".", "_"))
 	} else {
 		peerName = fmt.Sprintf("%s_%s", prefix, strings.ReplaceAll(peerIP, ":", "_"))
@@ -530,9 +544,10 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 	}
 
 	result := &types.BirdBGPPeer{
-		Name: peerName,
-		IP:   peerIP,
-		Type: strings.ToLower(prefix),
+		Name:      peerName,
+		IP:        peerIP,
+		Interface: peer.PeerInterface,
+		Type:      strings.ToLower(prefix),
 	}
 
 	// Basic fields
@@ -620,7 +635,7 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 	// If the peer is a mesh, global, or local workload peer and passive is not set explicitly,
 	// set passive to true if the peer IP is lexically greater than the current node IP.
 	if (result.Type == "mesh" || result.Type == "global" || result.Type == "local_workload") && !result.Passive {
-		if peer.CalicoNode && peerIP > currentNodeIP {
+		if peerIP != "" && peer.CalicoNode && peerIP > currentNodeIP {
 			result.Passive = true
 		}
 	}

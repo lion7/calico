@@ -543,6 +543,14 @@ func (c *client) updatePeersV1() {
 				return
 			}
 		}
+		if nodeKey, ok := key.(model.NodeBGPPeerInterfaceKey); ok {
+			globalKey := model.GlobalBGPPeerInterfaceKey{PeerInterface: nodeKey.PeerInterface, Port: nodeKey.Port}
+			globalPath, _ := model.KeyToDefaultPath(globalKey)
+			if _, ok = peersV1[globalPath]; ok {
+				log.Debug("Global interface peering already exists")
+				return
+			}
+		}
 
 		// Serialize and store the value for this peering.
 		value, err := json.Marshal(peer)
@@ -590,17 +598,24 @@ func (c *client) updatePeersV1() {
 
 				c.setPeerConfigFieldsFromV3Resource(peers, v3res)
 			} else {
-				// Separate port from Ip if it uses <ip>:<port> format
-				host, port := parseIPPort(v3res.Spec.PeerIP)
-				ip := cnet.ParseIP(host)
-				if ip == nil {
+				// Separate port and optional IPv6 zone from PeerIP. If PeerInterface is
+				// specified without PeerIP, this is an IPv6 unnumbered peering.
+				host, port, peerInterface := parsePeerIPInterface(v3res.Spec.PeerIP, v3res.Spec.PeerInterface)
+				var ip *cnet.IP
+				if host != "" {
+					ip = cnet.ParseIP(host)
+					if ip == nil {
+						log.Error("PeerIP is malformed")
+						continue
+					}
+				} else if peerInterface == "" {
 					log.Error("PeerIP is not assigned or is malformed")
 					continue
 				}
 
 				// If port is not set, we use the given value to peer.
 				// If port is set, check if BGP Peer is a calico/node, and use its listenPort to peer.
-				if port == 0 {
+				if port == 0 && ip != nil {
 					// If port is empty, nodesWithIPPortAndAS() returns list of calico/node that matches IP and ASNumber.
 					nodeNames := c.nodesWithIPPortAndAS(host, v3res.Spec.ASNumber, port)
 					if len(nodeNames) != 0 {
@@ -634,7 +649,7 @@ func (c *client) updatePeersV1() {
 						continue
 					}
 
-					if reachableByAddr.Version() != ip.Version() {
+					if ip == nil || reachableByAddr.Version() != ip.Version() {
 						log.Error("ReachableBy address family does not match PeerIP")
 						continue
 					}
@@ -647,8 +662,8 @@ func (c *client) updatePeersV1() {
 				}
 
 				keepOriginalNextHop, nextHopMode := getNextHopMode(v3res)
-				peers = append(peers, &backends.BGPPeer{
-					PeerIP:          *ip,
+				peer := &backends.BGPPeer{
+					PeerInterface:   peerInterface,
 					ASNum:           v3res.Spec.ASNumber,
 					LocalASNum:      localASN,
 					SourceAddr:      string(v3res.Spec.SourceAddress),
@@ -660,7 +675,11 @@ func (c *client) updatePeersV1() {
 					Filters:         v3res.Spec.Filters,
 					NumAllowLocalAS: numLocalAS,
 					ReachableBy:     reachableBy,
-				})
+				}
+				if ip != nil {
+					peer.PeerIP = *ip
+				}
+				peers = append(peers, peer)
 
 				c.setPeerConfigFieldsFromV3Resource(peers, v3res)
 			}
@@ -673,13 +692,21 @@ func (c *client) updatePeersV1() {
 			for _, peer := range peers {
 				log.Debugf("Peer: %#v", peer)
 				if globalPass {
-					key := model.GlobalBGPPeerKey{PeerIP: model.AddrFromIP(peer.PeerIP), Port: peer.Port}
-					emit(key, peer)
+					if peer.PeerInterface != "" && peer.PeerIP.IP == nil {
+						emit(model.GlobalBGPPeerInterfaceKey{PeerInterface: peer.PeerInterface, Port: peer.Port}, peer)
+					} else {
+						key := model.GlobalBGPPeerKey{PeerIP: model.AddrFromIP(peer.PeerIP), Port: peer.Port}
+						emit(key, peer)
+					}
 				} else {
 					for _, localNodeName := range localNodeNames {
 						log.Debugf("Local node name: %#v", localNodeName)
-						key := model.NodeBGPPeerKey{Nodename: localNodeName, PeerIP: model.AddrFromIP(peer.PeerIP), Port: peer.Port}
-						emit(key, peer)
+						if peer.PeerInterface != "" && peer.PeerIP.IP == nil {
+							emit(model.NodeBGPPeerInterfaceKey{Nodename: localNodeName, PeerInterface: peer.PeerInterface, Port: peer.Port}, peer)
+						} else {
+							key := model.NodeBGPPeerKey{Nodename: localNodeName, PeerIP: model.AddrFromIP(peer.PeerIP), Port: peer.Port}
+							emit(key, peer)
+						}
 					}
 				}
 			}
@@ -705,7 +732,12 @@ func (c *client) updatePeersV1() {
 			includeV4 = true
 			includeV6 = true
 		} else {
-			ip, port := parseIPPort(v3res.Spec.PeerIP)
+			ip, port, peerInterface := parsePeerIPInterface(v3res.Spec.PeerIP, v3res.Spec.PeerInterface)
+			if peerInterface != "" {
+				// Interface-scoped and unnumbered peerings are direct external
+				// peerings; do not try to synthesize reverse Calico-node peerings.
+				continue
+			}
 			localNodeNames = c.nodesWithIPPortAndAS(ip, v3res.Spec.ASNumber, port)
 			// Peering on IP only selector, so we should reverse the peering only over the
 			// same IP version.
@@ -803,17 +835,35 @@ func getNextHopMode(v3res *apiv3.BGPPeer) (bool, string) {
 }
 
 func parseIPPort(ipPort string) (string, uint16) {
-	host, port, err := net.SplitHostPort(ipPort)
+	host, port, _ := parsePeerIPInterface(ipPort, "")
+	return host, port
+}
+
+func parsePeerIPInterface(ipPort, peerInterface string) (string, uint16, string) {
+	host, portStr, err := net.SplitHostPort(ipPort)
 	if err != nil {
 		log.Debug("No custom port set for peer.")
-		return ipPort, 0
+		host = ipPort
+	} else {
+		p, err := strconv.ParseUint(portStr, 0, 16)
+		if err != nil {
+			log.Warning("Error parsing port.")
+			host = ipPort
+		} else {
+			return splitPeerIPZone(host, peerInterface, uint16(p))
+		}
 	}
-	p, err := strconv.ParseUint(port, 0, 16)
-	if err != nil {
-		log.Warning("Error parsing port.")
-		return ipPort, 0
+	return splitPeerIPZone(host, peerInterface, 0)
+}
+
+func splitPeerIPZone(host, peerInterface string, port uint16) (string, uint16, string) {
+	if ip, iface, ok := strings.Cut(host, "%"); ok && strings.Contains(ip, ":") {
+		host = ip
+		if peerInterface == "" {
+			peerInterface = iface
+		}
 	}
-	return host, uint16(p)
+	return host, port, peerInterface
 }
 
 func (c *client) nodesWithIPPortAndAS(ip string, asNum numorstring.ASNumber, port uint16) []string {
@@ -1972,7 +2022,11 @@ func (c *client) setPeerConfigFieldsFromV3Resource(peers []*backends.BGPPeer, v3
 
 	for _, peer := range peers {
 		peer.Password = password
-		peer.SourceAddr = withDefault(string(v3res.Spec.SourceAddress), string(apiv3.SourceAddressUseNodeIP))
+		if peer.PeerInterface != "" && v3res.Spec.SourceAddress == "" {
+			peer.SourceAddr = string(apiv3.SourceAddressNone)
+		} else {
+			peer.SourceAddr = withDefault(string(v3res.Spec.SourceAddress), string(apiv3.SourceAddressUseNodeIP))
+		}
 		if v3res.Spec.MaxRestartTime != nil {
 			peer.RestartTime = fmt.Sprintf("%v", int(math.Round(v3res.Spec.MaxRestartTime.Seconds())))
 		}

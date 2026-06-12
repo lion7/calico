@@ -56,8 +56,10 @@ type BGPPeer struct {
 // BGPPeerSpec contains the specification for a BGPPeer resource.
 // +kubebuilder:validation:XValidation:rule="(!has(self.node) || size(self.node) == 0) || (!has(self.nodeSelector) || size(self.nodeSelector) == 0)",message="node and nodeSelector cannot both be set",reason=FieldValueForbidden
 // +kubebuilder:validation:XValidation:rule="(!has(self.peerIP) || size(self.peerIP) == 0) || (!has(self.peerSelector) || size(self.peerSelector) == 0)",message="peerIP and peerSelector cannot both be set",reason=FieldValueForbidden
+// +kubebuilder:validation:XValidation:rule="(!has(self.peerInterface) || size(self.peerInterface) == 0) || (!has(self.peerSelector) || size(self.peerSelector) == 0)",message="peerInterface and peerSelector cannot both be set",reason=FieldValueForbidden
 // +kubebuilder:validation:XValidation:rule="(!has(self.peerSelector) || size(self.peerSelector) == 0) || !has(self.asNumber) || self.asNumber == 0",message="asNumber must be empty when peerSelector is set",reason=FieldValueForbidden
 // +kubebuilder:validation:XValidation:rule="(!has(self.localWorkloadSelector) || size(self.localWorkloadSelector) == 0) || (!has(self.peerIP) || size(self.peerIP) == 0)",message="peerIP must be empty when localWorkloadSelector is set",reason=FieldValueForbidden
+// +kubebuilder:validation:XValidation:rule="(!has(self.localWorkloadSelector) || size(self.localWorkloadSelector) == 0) || (!has(self.peerInterface) || size(self.peerInterface) == 0)",message="peerInterface must be empty when localWorkloadSelector is set",reason=FieldValueForbidden
 // +kubebuilder:validation:XValidation:rule="(!has(self.localWorkloadSelector) || size(self.localWorkloadSelector) == 0) || (!has(self.peerSelector) || size(self.peerSelector) == 0)",message="peerSelector must be empty when localWorkloadSelector is set",reason=FieldValueForbidden
 // +kubebuilder:validation:XValidation:rule="(!has(self.localWorkloadSelector) || size(self.localWorkloadSelector) == 0) || (has(self.asNumber) && self.asNumber != 0)",message="asNumber is required when localWorkloadSelector is set",reason=FieldValueInvalid
 // +kubebuilder:validation:XValidation:rule="!has(self.reachableBy) || size(self.reachableBy) == 0 || (has(self.peerIP) && size(self.peerIP) > 0)",message="reachableBy must be empty when peerIP is empty",reason=FieldValueForbidden
@@ -83,6 +85,15 @@ type BGPPeerSpec struct {
 	// +optional
 	// +kubebuilder:validation:MaxLength=64
 	PeerIP string `json:"peerIP,omitempty" validate:"omitempty,IP:port"`
+
+	// The interface used for IPv6 link-local or unnumbered BGP peering. When set
+	// with PeerIP, PeerIP must be an IPv6 link-local address and the interface is
+	// used as its zone. When set without PeerIP, Calico configures an IPv6 BGP
+	// unnumbered peering over this interface using BIRD's interface neighbor form.
+	// +optional
+	// +kubebuilder:validation:MaxLength=15
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9_.-]{1,15}$`
+	PeerInterface string `json:"peerInterface,omitempty" validate:"omitempty,interface"`
 
 	// The AS Number of the peer.
 	// +optional

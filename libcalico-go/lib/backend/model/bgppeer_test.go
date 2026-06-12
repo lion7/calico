@@ -69,3 +69,27 @@ var _ = DescribeTable(
 		false,
 	),
 )
+
+var _ = DescribeTable(
+	"BGP unnumbered peer key serialization",
+	func(expectedPath string, key Key) {
+		serialized, err := KeyToDefaultPath(key)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(serialized).To(Equal(expectedPath))
+	},
+	Entry(
+		"global interface peer without port",
+		"/calico/bgp/v1/global/peer_iface_v6/eno1",
+		GlobalBGPPeerInterfaceKey{PeerInterface: "eno1"},
+	),
+	Entry(
+		"global interface peer with port",
+		"/calico/bgp/v1/global/peer_iface_v6/eno1-500",
+		GlobalBGPPeerInterfaceKey{PeerInterface: "eno1", Port: 500},
+	),
+	Entry(
+		"node interface peer without port",
+		"/calico/bgp/v1/host/random-node-1/peer_iface_v6/eno1",
+		NodeBGPPeerInterfaceKey{Nodename: "random-node-1", PeerInterface: "eno1"},
+	),
+)
