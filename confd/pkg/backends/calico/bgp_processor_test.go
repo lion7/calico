@@ -1573,10 +1573,12 @@ func TestProcessNodePeers_LinkLocalInterface(t *testing.T) {
 	defer func() { NodeName = originalNodeName }()
 
 	// Link-local peer scoped to a directly-connected interface (peerInterface).
+	// Use a hyphenated interface name to confirm it is sanitized in the BIRD
+	// protocol symbol (hyphens are invalid in unquoted BIRD symbols).
 	peerData := map[string]any{
 		"ip":        "fe80::100",
 		"as_num":    "65001",
-		"interface": "eno1",
+		"interface": "br-ex",
 	}
 	peerDataJSON, _ := json.Marshal(peerData)
 
@@ -1598,11 +1600,11 @@ func TestProcessNodePeers_LinkLocalInterface(t *testing.T) {
 
 	require.Len(t, config.Peers, 1)
 	assert.Equal(t, "fe80::100", config.Peers[0].IP)
-	assert.Equal(t, "eno1", config.Peers[0].Interface)
-	// The interface is included in the BIRD protocol name so peers on
-	// different interfaces stay distinct.
-	assert.Contains(t, config.Peers[0].Name, "Node_fe80__100")
-	assert.Contains(t, config.Peers[0].Name, "eno1")
+	assert.Equal(t, "br-ex", config.Peers[0].Interface)
+	// The interface is included in the BIRD protocol name (so peers on
+	// different interfaces stay distinct), with "-"/"." sanitized to "_"
+	// so the protocol symbol is valid BIRD.
+	assert.Equal(t, "Node_fe80__100_br_ex", config.Peers[0].Name)
 }
 
 func TestProcessNodePeers_LocalBGPPeer(t *testing.T) {

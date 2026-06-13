@@ -97,7 +97,7 @@ protocol bgp {{.Name}} from bgp_template {
   local as {{.LocalASNumber}};
 {{- end}}
   neighbor {{.IP}}{{if .Interface}}%{{.Interface}}{{end}}{{if .Port}} port {{.Port}}{{end}} as {{.ASNumber}};
-{{- if .SourceAddr}}
+{{- if and .SourceAddr (not .Interface)}}
   source address {{.SourceAddr}};  # The local address we use for the TCP connection
 {{- end}}
 {{- if eq .TTLSecurity "off"}}

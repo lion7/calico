@@ -34,6 +34,7 @@ var (
 	matchHostBGPPeer          = regexp.MustCompile("^/?calico/bgp/v1/host/([^/]+)/peer_v./([^/]+)$")
 	typeBGPPeer               = reflect.TypeFor[BGPPeer]()
 	ipPortSeparator           = "-"
+	interfaceSeparator        = "%"
 	defaultPort        uint16 = 179
 )
 
@@ -41,6 +42,11 @@ type NodeBGPPeerKey struct {
 	Nodename string     `json:"-" validate:"omitempty"`
 	PeerIP   netip.Addr `json:"-" validate:"required"`
 	Port     uint16     `json:"-" validate:"omitempty"`
+	// Interface, when set, scopes a link-local IPv6 peering to a
+	// directly-connected interface. It is part of the key so that a node can
+	// peer with two routers that share a link-local address on different
+	// interfaces.
+	Interface string `json:"-" validate:"omitempty"`
 }
 
 func (key NodeBGPPeerKey) defaultPath() (string, error) {
@@ -51,7 +57,7 @@ func (key NodeBGPPeerKey) defaultPath() (string, error) {
 		return "", errors.ErrorInsufficientIdentifiers{Name: "node"}
 	}
 	e := fmt.Sprintf("/calico/bgp/v1/host/%s/peer_v%d/%s",
-		key.Nodename, addrVersion(key.PeerIP), combineAddrAndPort(key.PeerIP, key.Port))
+		key.Nodename, addrVersion(key.PeerIP), combineAddrPortAndInterface(key.PeerIP, key.Port, key.Interface))
 	return e, nil
 }
 
@@ -72,7 +78,7 @@ func (key NodeBGPPeerKey) parseValue(rawData []byte) (any, error) {
 }
 
 func (key NodeBGPPeerKey) String() string {
-	return fmt.Sprintf("BGPPeer(node=%s, ip=%s, port=%d)", key.Nodename, key.PeerIP, key.Port)
+	return fmt.Sprintf("BGPPeer(node=%s, ip=%s, port=%d, interface=%s)", key.Nodename, key.PeerIP, key.Port, key.Interface)
 }
 
 type NodeBGPPeerListOptions struct {
@@ -103,7 +109,8 @@ func (options NodeBGPPeerListOptions) KeyFromDefaultPath(path string) Key {
 		return nil
 	} else {
 		var ipBytes []byte
-		ipBytes, port = extractIPAndPort(string(r[0][2]))
+		addrPort, iface := splitInterface(string(r[0][2]))
+		ipBytes, port = extractIPAndPort(addrPort)
 		nodename = string(r[0][1])
 		peerIP, err := netip.ParseAddr(string(ipBytes))
 		if err != nil {
@@ -122,15 +129,18 @@ func (options NodeBGPPeerListOptions) KeyFromDefaultPath(path string) Key {
 		}
 
 		if port == 0 {
-			return NodeBGPPeerKey{PeerIP: peerIP, Nodename: nodename}
+			return NodeBGPPeerKey{PeerIP: peerIP, Nodename: nodename, Interface: iface}
 		}
-		return NodeBGPPeerKey{PeerIP: peerIP, Nodename: nodename, Port: port}
+		return NodeBGPPeerKey{PeerIP: peerIP, Nodename: nodename, Port: port, Interface: iface}
 	}
 }
 
 type GlobalBGPPeerKey struct {
 	PeerIP netip.Addr `json:"-" validate:"required"`
 	Port   uint16     `json:"-" validate:"omitempty"`
+	// Interface, when set, scopes a link-local IPv6 peering to a
+	// directly-connected interface. See NodeBGPPeerKey.Interface.
+	Interface string `json:"-" validate:"omitempty"`
 }
 
 func (key GlobalBGPPeerKey) defaultPath() (string, error) {
@@ -138,7 +148,7 @@ func (key GlobalBGPPeerKey) defaultPath() (string, error) {
 		return "", errors.ErrorInsufficientIdentifiers{Name: "peerIP"}
 	}
 	e := fmt.Sprintf("/calico/bgp/v1/global/peer_v%d/%s",
-		addrVersion(key.PeerIP), combineAddrAndPort(key.PeerIP, key.Port))
+		addrVersion(key.PeerIP), combineAddrPortAndInterface(key.PeerIP, key.Port, key.Interface))
 	return e, nil
 }
 
@@ -159,7 +169,7 @@ func (key GlobalBGPPeerKey) parseValue(rawData []byte) (any, error) {
 }
 
 func (key GlobalBGPPeerKey) String() string {
-	return fmt.Sprintf("BGPPeer(global, ip=%s, port=%d)", key.PeerIP, key.Port)
+	return fmt.Sprintf("BGPPeer(global, ip=%s, port=%d, interface=%s)", key.PeerIP, key.Port, key.Interface)
 }
 
 type GlobalBGPPeerListOptions struct {
@@ -186,7 +196,8 @@ func (options GlobalBGPPeerListOptions) KeyFromDefaultPath(path string) Key {
 		return nil
 	} else {
 		var ipBytes []byte
-		ipBytes, port = extractIPAndPort(string(r[0][1]))
+		addrPort, iface := splitInterface(string(r[0][1]))
+		ipBytes, port = extractIPAndPort(addrPort)
 		peerIP, err := netip.ParseAddr(string(ipBytes))
 		if err != nil {
 			log.WithError(err).WithField("PeerIP", r[0][1]).Error("Error unmarshalling GlobalBGPPeer IP address")
@@ -199,7 +210,7 @@ func (options GlobalBGPPeerListOptions) KeyFromDefaultPath(path string) Key {
 			return nil
 		}
 
-		return GlobalBGPPeerKey{PeerIP: peerIP, Port: port}
+		return GlobalBGPPeerKey{PeerIP: peerIP, Port: port, Interface: iface}
 	}
 }
 
@@ -234,4 +245,26 @@ func combineAddrAndPort(addr netip.Addr, port uint16) string {
 		strPort := strconv.Itoa(int(port))
 		return addr.String() + ipPortSeparator + strPort
 	}
+}
+
+// combineAddrPortAndInterface renders the address/port path component, with the
+// scope interface appended as "%<iface>" when set. The interface goes last (after
+// the port) so that interface names containing the port separator "-" (e.g.
+// "eth-1") cannot be mistaken for a port during parsing.
+func combineAddrPortAndInterface(addr netip.Addr, port uint16, iface string) string {
+	s := combineAddrAndPort(addr, port)
+	if iface != "" {
+		s += interfaceSeparator + iface
+	}
+	return s
+}
+
+// splitInterface separates a path component of the form "<addr[-port]>%<iface>"
+// into its address/port part and the interface. When no interface is present the
+// interface return is empty.
+func splitInterface(s string) (string, string) {
+	if i := strings.Index(s, interfaceSeparator); i >= 0 {
+		return s[:i], s[i+len(interfaceSeparator):]
+	}
+	return s, ""
 }

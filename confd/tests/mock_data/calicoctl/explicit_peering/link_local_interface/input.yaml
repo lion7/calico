@@ -17,7 +17,20 @@ spec:
   peerIP: fe80::2ec8:1bff:feab:9e54
   peerInterface: eno1
   asNumber: 65000
-  sourceAddress: None
+
+---
+# A second router that happens to use the same link-local address on a
+# different interface. Both peerings must be rendered (the interface is part
+# of the peering key).
+kind: BGPPeer
+apiVersion: projectcalico.org/v3
+metadata:
+  name: bgppeer-linklocal-2
+spec:
+  node: kube-master
+  peerIP: fe80::2ec8:1bff:feab:9e54
+  peerInterface: eno2
+  asNumber: 65001
 
 ---
 kind: Node

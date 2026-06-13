@@ -529,9 +529,12 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 		peerName = fmt.Sprintf("%s_port_%d", peerName, peer.Port)
 	}
 	// Include the scope interface in the peer name so that link-local peers on
-	// different interfaces yield distinct BIRD protocol names.
+	// different interfaces yield distinct BIRD protocol names. Replace "." and
+	// "-" with "_": both are valid in Linux interface names but not in an
+	// unquoted BIRD protocol symbol (e.g. "br-ex").
 	if peer.Interface != "" {
-		peerName = fmt.Sprintf("%s_%s", peerName, strings.ReplaceAll(peer.Interface, ".", "_"))
+		ifaceName := strings.NewReplacer(".", "_", "-", "_").Replace(peer.Interface)
+		peerName = fmt.Sprintf("%s_%s", peerName, ifaceName)
 	}
 
 	result := &types.BirdBGPPeer{
