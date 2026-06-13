@@ -125,6 +125,43 @@ var _ = testutils.E2eDatastoreDescribe("BGPPeer tests", testutils.DatastoreAll, 
 		Entry("invalid IPv6 address", "2001:0db8:85a3:0000:0000:8a2e:0370:7334:12345", true),
 	)
 
+	DescribeTable("BGPPeer PeerInterface validation", func(peerIP, peerInterface string, shouldError bool) {
+		c, err := clientv3.New(config)
+		Expect(err).NotTo(HaveOccurred())
+
+		be, err := backend.NewClient(config)
+		Expect(err).NotTo(HaveOccurred())
+		be.Clean()
+
+		By("Attempting to create a BGPPeer with PeerIP: " + peerIP + " PeerInterface: " + peerInterface)
+		_, outError := c.BGPPeers().Create(ctx, &apiv3.BGPPeer{
+			ObjectMeta: metav1.ObjectMeta{Name: "bgppeer-peerinterface-validation"},
+			Spec: apiv3.BGPPeerSpec{
+				Node:          "node1",
+				PeerIP:        peerIP,
+				PeerInterface: peerInterface,
+				ASNumber:      numorstring.ASNumber(6512),
+			},
+		}, options.SetOptions{})
+
+		if shouldError {
+			Expect(outError).To(HaveOccurred())
+		} else {
+			Expect(outError).NotTo(HaveOccurred())
+		}
+	},
+		// Valid: link-local PeerIP scoped to an interface.
+		Entry("link-local PeerIP with interface", "fe80::2ec8:1bff:feab:9e54", "eno1", false),
+		Entry("short link-local PeerIP with interface", "fe80::11", "eth0", false),
+
+		// Invalid combinations.
+		Entry("interface without PeerIP", "", "eno1", true),
+		Entry("IPv4 PeerIP with interface", "192.168.1.1", "eno1", true),
+		Entry("global IPv6 PeerIP with interface", "2001:db8::1", "eno1", true),
+		Entry("link-local PeerIP with wildcard interface", "fe80::11", "*", true),
+		Entry("link-local PeerIP with malformed interface", "fe80::11", "eno1/bad", true),
+	)
+
 	DescribeTable("BGPPeer e2e CRUD tests",
 		func(name1, name2 string, spec1, spec2 apiv3.BGPPeerSpec) {
 			c, err := clientv3.New(config)

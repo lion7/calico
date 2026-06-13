@@ -1723,6 +1723,13 @@ func schema_pkg_apis_projectcalico_v3_BGPPeerSpec(ref common.ReferenceCallback) 
 							Format:      "",
 						},
 					},
+					"peerInterface": {
+						SchemaProps: spec.SchemaProps{
+							Description: "PeerInterface, if set, names a directly-connected interface that is used to scope an IPv6 link-local BGP session to this peer (link-local addresses, fe80::/10, are not routable and require an interface to identify the link).  It must be used together with a link-local IPv6 PeerIP, for example PeerIP \"fe80::1\" with PeerInterface \"eno1\", which renders a BIRD neighbor of the form \"fe80::1%eno1\".  PeerInterface does not enable interface-only/unnumbered peering (a PeerIP is still required), and the shipped BIRD does not support advertising IPv4 routes over an IPv6 next hop (RFC 5549).",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"asNumber": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The AS Number of the peer.",

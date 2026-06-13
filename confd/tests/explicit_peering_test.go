@@ -31,5 +31,6 @@ func TestExplicitPeeringTemplates(t *testing.T) {
 		{name: "local-as-global", goldenDir: "explicit_peering/local-as-global"},
 		{name: "local-as-ipv6", goldenDir: "explicit_peering/local-as-ipv6"},
 		{name: "local-as-global-ipv6", goldenDir: "explicit_peering/local-as-global-ipv6"},
+		{name: "link_local_interface", goldenDir: "explicit_peering/link_local_interface"},
 	})
 }

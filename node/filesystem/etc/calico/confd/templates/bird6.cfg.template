@@ -96,7 +96,7 @@ protocol bgp {{.Name}} from bgp_template {
 {{- if .LocalASNumber}}
   local as {{.LocalASNumber}};
 {{- end}}
-  neighbor {{.IP}}{{if .Port}} port {{.Port}}{{end}} as {{.ASNumber}};
+  neighbor {{.IP}}{{if .Interface}}%{{.Interface}}{{end}}{{if .Port}} port {{.Port}}{{end}} as {{.ASNumber}};
 {{- if .SourceAddr}}
   source address {{.SourceAddr}};  # The local address we use for the TCP connection
 {{- end}}
@@ -105,7 +105,9 @@ protocol bgp {{.Name}} from bgp_template {
 {{- else if .TTLSecurity}}
   ttl security on;
 {{- end}}
-{{- if and .TTLSecurity (ne .TTLSecurity "off")}}
+{{- if .Interface}}
+  direct;            # Link-local peer reached directly over the scoped interface.
+{{- else if and .TTLSecurity (ne .TTLSecurity "off")}}
   multihop {{.TTLSecurity}};
 {{- else}}
   multihop;

@@ -1567,6 +1567,44 @@ func TestProcessNodePeers_IPv6Peer(t *testing.T) {
 	assert.Contains(t, config.Peers[0].Name, "Node_fe80__100")
 }
 
+func TestProcessNodePeers_LinkLocalInterface(t *testing.T) {
+	originalNodeName := NodeName
+	NodeName = "node-1"
+	defer func() { NodeName = originalNodeName }()
+
+	// Link-local peer scoped to a directly-connected interface (peerInterface).
+	peerData := map[string]any{
+		"ip":        "fe80::100",
+		"as_num":    "65001",
+		"interface": "eno1",
+	}
+	peerDataJSON, _ := json.Marshal(peerData)
+
+	cache := map[string]string{
+		"/calico/bgp/v1/global/as_num":                 "64512",
+		"/calico/bgp/v1/host/node-1/ip_addr_v6":        "fd00::1",
+		"/calico/bgp/v1/host/node-1/peer_v6/fe80::100": string(peerDataJSON),
+	}
+
+	c := newTestClient(cache, nil)
+
+	config := &types.BirdBGPConfig{
+		NodeIPv6: "fd00::1",
+		ASNumber: "64512",
+	}
+
+	err := c.processNodePeers(config, "", 6)
+	require.NoError(t, err)
+
+	require.Len(t, config.Peers, 1)
+	assert.Equal(t, "fe80::100", config.Peers[0].IP)
+	assert.Equal(t, "eno1", config.Peers[0].Interface)
+	// The interface is included in the BIRD protocol name so peers on
+	// different interfaces stay distinct.
+	assert.Contains(t, config.Peers[0].Name, "Node_fe80__100")
+	assert.Contains(t, config.Peers[0].Name, "eno1")
+}
+
 func TestProcessNodePeers_LocalBGPPeer(t *testing.T) {
 	originalNodeName := NodeName
 	NodeName = "node-1"

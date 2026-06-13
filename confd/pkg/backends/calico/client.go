@@ -660,6 +660,7 @@ func (c *client) updatePeersV1() {
 					Filters:         v3res.Spec.Filters,
 					NumAllowLocalAS: numLocalAS,
 					ReachableBy:     reachableBy,
+					Interface:       v3res.Spec.PeerInterface,
 				})
 
 				c.setPeerConfigFieldsFromV3Resource(peers, v3res)

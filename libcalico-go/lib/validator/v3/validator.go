@@ -208,6 +208,7 @@ func init() {
 	registerFieldValidator("wireguardPublicKey", validateWireguardPublicKey)
 	registerFieldValidator("IP:port", validateIPPort)
 	registerFieldValidator("reachableBy", validateReachableByField)
+	registerFieldValidator("ifaceName", validateIfaceName)
 
 	// Register network validators (i.e. validating a correctly masked CIDR).  Also
 	// accepts an IP address without a mask (assumes a full mask).
@@ -290,6 +291,15 @@ func validateInterface(fl validator.FieldLevel) bool {
 	s := fl.Field().String()
 	log.Debugf("Validate interface: %s", s)
 	return s == "*" || interfaceRegex.MatchString(s)
+}
+
+// validateIfaceName validates a single, concrete interface name (e.g. BGPPeer
+// PeerInterface).  Unlike validateInterface it does not allow the "*" wildcard,
+// since the name must identify exactly one link.
+func validateIfaceName(fl validator.FieldLevel) bool {
+	s := fl.Field().String()
+	log.Debugf("Validate interface name: %s", s)
+	return interfaceRegex.MatchString(s)
 }
 
 func validateBGPFilterInterface(fl validator.FieldLevel) bool {
@@ -1202,6 +1212,21 @@ func validateBGPPeerSpec(structLevel validator.StructLevel) {
 			if peerAddr != nil && reachableByAddr.Version() != peerAddr.Version() {
 				structLevel.ReportError(reflect.ValueOf(ps.ReachableBy), "ReachableBy", "",
 					reason("ReachableBy and PeerIP address family mismatched"), "")
+			}
+		}
+	}
+
+	// PeerInterface scopes a link-local IPv6 BGP session.  The presence/selector
+	// cross-field rules are handled by CEL XValidation on BGPPeerSpec; the
+	// address-family check (PeerIP must be a link-local IPv6 address) needs ip()
+	// which requires k8s 1.31+, so it stays in Go.
+	if ps.PeerInterface != "" && ps.PeerIP != "" {
+		peerAddrStr, _, ok := processIPPort(ps.PeerIP)
+		if ok {
+			peerAddr := cnet.ParseIP(peerAddrStr)
+			if peerAddr != nil && (peerAddr.Version() != 6 || !peerAddr.IsLinkLocalUnicast()) {
+				structLevel.ReportError(reflect.ValueOf(ps.PeerInterface), "PeerInterface", "",
+					reason("peerInterface requires a link-local (fe80::/10) IPv6 peerIP"), "")
 			}
 		}
 	}

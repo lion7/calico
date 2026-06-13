@@ -528,11 +528,17 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 	if peer.Port > 0 {
 		peerName = fmt.Sprintf("%s_port_%d", peerName, peer.Port)
 	}
+	// Include the scope interface in the peer name so that link-local peers on
+	// different interfaces yield distinct BIRD protocol names.
+	if peer.Interface != "" {
+		peerName = fmt.Sprintf("%s_%s", peerName, strings.ReplaceAll(peer.Interface, ".", "_"))
+	}
 
 	result := &types.BirdBGPPeer{
-		Name: peerName,
-		IP:   peerIP,
-		Type: strings.ToLower(prefix),
+		Name:      peerName,
+		IP:        peerIP,
+		Interface: peer.Interface,
+		Type:      strings.ToLower(prefix),
 	}
 
 	// Basic fields

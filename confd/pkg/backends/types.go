@@ -25,4 +25,8 @@ type BGPPeer struct {
 	PassiveMode     bool                 `json:"passive_mode"`
 	LocalBGPPeer    bool                 `json:"local_bgp_peer"`
 	NextHopMode     string               `json:"next_hop_mode"`
+	// Interface, if set, scopes a link-local IPv6 peering to a directly-connected
+	// interface (rendered as "neighbor <peerIP>%<interface>").  Empty for all
+	// other peer types.
+	Interface string `json:"interface"`
 }
