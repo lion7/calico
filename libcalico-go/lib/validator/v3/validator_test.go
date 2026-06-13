@@ -2634,8 +2634,9 @@ func init() {
 		}, false),
 
 		// BGPPeer PeerInterface (IPv6 link-local unnumbered-style peering).
-		// The link-local address-family check is enforced by the Go struct
-		// validator, so these value-form entries exercise it directly.
+		// The link-local address-family check is enforced both by the Go struct
+		// validator (exercised directly by these value-form entries) and, for raw
+		// CRD writes, by a CEL XValidation rule (covered in test/validation).
 		Entry("should accept BGPPeerSpec with link-local PeerIP and PeerInterface", api.BGPPeerSpec{
 			PeerIP: "fe80::2ec8:1bff:feab:9e54", PeerInterface: "eno1",
 		}, true),

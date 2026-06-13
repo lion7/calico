@@ -1553,6 +1553,15 @@ spec:
                   rule:
                     "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
                     (has(self.peerIP) && size(self.peerIP) > 0)"
+                - message: peerInterface requires a link-local (fe80::/10) IPv6 peerIP
+                  reason: FieldValueInvalid
+                  rule:
+                    "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
+                    !has(self.peerIP) || size(self.peerIP) == 0 || (isIP(self.peerIP.startsWith('[')
+                    ? self.peerIP.substring(1, self.peerIP.indexOf(']')) : self.peerIP)
+                    && ip(self.peerIP.startsWith('[') ? self.peerIP.substring(1, self.peerIP.indexOf(']'))
+                    : self.peerIP).family() == 6 && ip(self.peerIP.startsWith('[') ?
+                    self.peerIP.substring(1, self.peerIP.indexOf(']')) : self.peerIP).isLinkLocalUnicast())"
                 - message: peerInterface and peerSelector cannot both be set
                   reason: FieldValueForbidden
                   rule:

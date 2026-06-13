@@ -1217,9 +1217,11 @@ func validateBGPPeerSpec(structLevel validator.StructLevel) {
 	}
 
 	// PeerInterface scopes a link-local IPv6 BGP session.  The presence/selector
-	// cross-field rules are handled by CEL XValidation on BGPPeerSpec; the
-	// address-family check (PeerIP must be a link-local IPv6 address) needs ip()
-	// which requires k8s 1.31+, so it stays in Go.
+	// cross-field rules and the address-family check (PeerIP must be a link-local
+	// IPv6 address) are also enforced by CEL XValidation on BGPPeerSpec so that
+	// raw CRD writes (kubectl, bypassing this validator) are rejected too.  We
+	// keep the equivalent check here for the etcd datastore and the aggregated
+	// apiserver, which run this Go validator rather than CRD admission.
 	if ps.PeerInterface != "" && ps.PeerIP != "" {
 		peerAddrStr, _, ok := processIPPort(ps.PeerIP)
 		if ok {

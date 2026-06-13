@@ -252,6 +252,44 @@ func TestBGPPeer_Validation(t *testing.T) {
 			},
 			wantErr: "should match",
 		},
+		{
+			name: "peerInterface with global IPv6 peerIP is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					Node:          "mynode",
+					PeerIP:        "2001:db8::1",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+			wantErr: "peerInterface requires a link-local (fe80::/10) IPv6 peerIP",
+		},
+		{
+			name: "peerInterface with IPv4 peerIP is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					Node:          "mynode",
+					PeerIP:        "192.168.1.1",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+			wantErr: "peerInterface requires a link-local (fe80::/10) IPv6 peerIP",
+		},
+		{
+			name: "peerInterface with bracketed link-local peerIP and port is accepted",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					Node:          "mynode",
+					PeerIP:        "[fe80::1]:179",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+		},
 	}
 
 	for _, tt := range tests {
