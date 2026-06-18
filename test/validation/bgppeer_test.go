@@ -167,6 +167,129 @@ func TestBGPPeer_Validation(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "peerInterface with link-local peerIP is accepted",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					Node:          "mynode",
+					PeerIP:        "fe80::1",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+		},
+		{
+			name: "peerInterface without peerIP is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+			wantErr: "peerInterface requires a link-local peerIP to be set",
+		},
+		{
+			name: "peerInterface with peerSelector is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					PeerInterface: "eno1",
+					PeerSelector:  "all()",
+				},
+			},
+			wantErr: "peerInterface and peerSelector cannot both be set",
+		},
+		{
+			name: "peerInterface with localWorkloadSelector is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					PeerIP:                "fe80::1",
+					PeerInterface:         "eno1",
+					LocalWorkloadSelector: "all()",
+					ASNumber:              numorstring.ASNumber(64512),
+				},
+			},
+			wantErr: "peerInterface and localWorkloadSelector cannot both be set",
+		},
+		{
+			name: "peerInterface with ttlSecurity is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					PeerIP:        "fe80::1",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+					TTLSecurity:   ptr.To(uint8(1)),
+				},
+			},
+			wantErr: "ttlSecurity cannot be set with peerInterface",
+		},
+		{
+			name: "peerInterface with reachableBy is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					PeerIP:        "fe80::1",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+					ReachableBy:   "fe80::2",
+				},
+			},
+			wantErr: "reachableBy cannot be set with peerInterface",
+		},
+		{
+			name: "peerInterface with invalid characters is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					PeerIP:        "fe80::1",
+					PeerInterface: "eno1/bad",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+			wantErr: "should match",
+		},
+		{
+			name: "peerInterface with global IPv6 peerIP is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					Node:          "mynode",
+					PeerIP:        "2001:db8::1",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+			wantErr: "peerInterface requires a link-local (fe80::/10) IPv6 peerIP",
+		},
+		{
+			name: "peerInterface with IPv4 peerIP is rejected",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					Node:          "mynode",
+					PeerIP:        "192.168.1.1",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+			wantErr: "peerInterface requires a link-local (fe80::/10) IPv6 peerIP",
+		},
+		{
+			name: "peerInterface with bracketed link-local peerIP and port is accepted",
+			obj: &v3.BGPPeer{
+				ObjectMeta: metav1.ObjectMeta{Name: uniqueName("bgppeer")},
+				Spec: v3.BGPPeerSpec{
+					Node:          "mynode",
+					PeerIP:        "[fe80::1]:179",
+					PeerInterface: "eno1",
+					ASNumber:      numorstring.ASNumber(64512),
+				},
+			},
+		},
 	}
 
 	for _, tt := range tests {

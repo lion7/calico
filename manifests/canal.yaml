@@ -1459,6 +1459,18 @@ spec:
                     with ListenPort set in BGPConfiguration, then we use that port to peer.
                   maxLength: 64
                   type: string
+                peerInterface:
+                  description: |-
+                    PeerInterface, if set, names a directly-connected interface that is used to scope an
+                    IPv6 link-local BGP session to this peer (link-local addresses, fe80::/10, are not
+                    routable and require an interface to identify the link).  It must be used together with
+                    a link-local IPv6 PeerIP, for example PeerIP "fe80::1" with PeerInterface "eno1", which
+                    renders a BIRD neighbor of the form "fe80::1%eno1".  PeerInterface does not enable
+                    interface-only/unnumbered peering (a PeerIP is still required), and the shipped BIRD does
+                    not support advertising IPv4 routes over an IPv6 next hop (RFC 5549).
+                  maxLength: 15
+                  pattern: ^[a-zA-Z0-9_.-]+$
+                  type: string
                 peerSelector:
                   description: |-
                     Selector for the remote nodes to peer with.  When this is set, the PeerIP and
@@ -1548,6 +1560,45 @@ spec:
                   rule:
                     "!has(self.keepOriginalNextHop) || !self.keepOriginalNextHop ||
                     !has(self.nextHopMode)"
+                - message: peerInterface requires a link-local peerIP to be set
+                  reason: FieldValueForbidden
+                  rule:
+                    "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
+                    (has(self.peerIP) && size(self.peerIP) > 0)"
+                - message: peerInterface requires a link-local (fe80::/10) IPv6 peerIP
+                  reason: FieldValueInvalid
+                  rule:
+                    "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
+                    !has(self.peerIP) || size(self.peerIP) == 0 || (isIP(self.peerIP.startsWith('[')
+                    ? self.peerIP.substring(1, self.peerIP.indexOf(']')) : self.peerIP)
+                    && ip(self.peerIP.startsWith('[') ? self.peerIP.substring(1, self.peerIP.indexOf(']'))
+                    : self.peerIP).family() == 6 && ip(self.peerIP.startsWith('[') ?
+                    self.peerIP.substring(1, self.peerIP.indexOf(']')) : self.peerIP).isLinkLocalUnicast())"
+                - message: peerInterface and peerSelector cannot both be set
+                  reason: FieldValueForbidden
+                  rule:
+                    "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
+                    !has(self.peerSelector) || size(self.peerSelector) == 0"
+                - message: peerInterface and localWorkloadSelector cannot both be set
+                  reason: FieldValueForbidden
+                  rule:
+                    "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
+                    !has(self.localWorkloadSelector) || size(self.localWorkloadSelector)
+                    == 0"
+                - message:
+                    ttlSecurity cannot be set with peerInterface; link-local peerings
+                    are direct
+                  reason: FieldValueForbidden
+                  rule:
+                    "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
+                    !has(self.ttlSecurity)"
+                - message:
+                    reachableBy cannot be set with peerInterface; link-local peerings
+                    are direct
+                  reason: FieldValueForbidden
+                  rule:
+                    "!has(self.peerInterface) || size(self.peerInterface) == 0 ||
+                    !has(self.reachableBy) || size(self.reachableBy) == 0"
           type: object
       served: true
       storage: true

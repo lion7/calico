@@ -43,6 +43,7 @@ type BirdBGPConfig struct {
 type BirdBGPPeer struct {
 	Name            string
 	IP              string
+	Interface       string // link-local scope interface; renders "neighbor <IP>%<Interface>" + "direct;"
 	Port            string
 	ASNumber        string
 	LocalASNumber   string

@@ -62,6 +62,12 @@ type BGPPeer struct {
 // +kubebuilder:validation:XValidation:rule="(!has(self.localWorkloadSelector) || size(self.localWorkloadSelector) == 0) || (has(self.asNumber) && self.asNumber != 0)",message="asNumber is required when localWorkloadSelector is set",reason=FieldValueInvalid
 // +kubebuilder:validation:XValidation:rule="!has(self.reachableBy) || size(self.reachableBy) == 0 || (has(self.peerIP) && size(self.peerIP) > 0)",message="reachableBy must be empty when peerIP is empty",reason=FieldValueForbidden
 // +kubebuilder:validation:XValidation:rule="!has(self.keepOriginalNextHop) || !self.keepOriginalNextHop || !has(self.nextHopMode)",message="keepOriginalNextHop and nextHopMode cannot both be set; keepOriginalNextHop is deprecated, use nextHopMode instead",reason=FieldValueForbidden
+// +kubebuilder:validation:XValidation:rule="!has(self.peerInterface) || size(self.peerInterface) == 0 || (has(self.peerIP) && size(self.peerIP) > 0)",message="peerInterface requires a link-local peerIP to be set",reason=FieldValueForbidden
+// +kubebuilder:validation:XValidation:rule="!has(self.peerInterface) || size(self.peerInterface) == 0 || !has(self.peerIP) || size(self.peerIP) == 0 || (isIP(self.peerIP.startsWith('[') ? self.peerIP.substring(1, self.peerIP.indexOf(']')) : self.peerIP) && ip(self.peerIP.startsWith('[') ? self.peerIP.substring(1, self.peerIP.indexOf(']')) : self.peerIP).family() == 6 && ip(self.peerIP.startsWith('[') ? self.peerIP.substring(1, self.peerIP.indexOf(']')) : self.peerIP).isLinkLocalUnicast())",message="peerInterface requires a link-local (fe80::/10) IPv6 peerIP",reason=FieldValueInvalid
+// +kubebuilder:validation:XValidation:rule="!has(self.peerInterface) || size(self.peerInterface) == 0 || !has(self.peerSelector) || size(self.peerSelector) == 0",message="peerInterface and peerSelector cannot both be set",reason=FieldValueForbidden
+// +kubebuilder:validation:XValidation:rule="!has(self.peerInterface) || size(self.peerInterface) == 0 || !has(self.localWorkloadSelector) || size(self.localWorkloadSelector) == 0",message="peerInterface and localWorkloadSelector cannot both be set",reason=FieldValueForbidden
+// +kubebuilder:validation:XValidation:rule="!has(self.peerInterface) || size(self.peerInterface) == 0 || !has(self.ttlSecurity)",message="ttlSecurity cannot be set with peerInterface; link-local peerings are direct",reason=FieldValueForbidden
+// +kubebuilder:validation:XValidation:rule="!has(self.peerInterface) || size(self.peerInterface) == 0 || !has(self.reachableBy) || size(self.reachableBy) == 0",message="reachableBy cannot be set with peerInterface; link-local peerings are direct",reason=FieldValueForbidden
 type BGPPeerSpec struct {
 	// The node name identifying the Calico node instance that is targeted by this peer.
 	// If this is not set, and no nodeSelector is specified, then this BGP peer selects all
@@ -83,6 +89,18 @@ type BGPPeerSpec struct {
 	// +optional
 	// +kubebuilder:validation:MaxLength=64
 	PeerIP string `json:"peerIP,omitempty" validate:"omitempty,IP:port"`
+
+	// PeerInterface, if set, names a directly-connected interface that is used to scope an
+	// IPv6 link-local BGP session to this peer (link-local addresses, fe80::/10, are not
+	// routable and require an interface to identify the link).  It must be used together with
+	// a link-local IPv6 PeerIP, for example PeerIP "fe80::1" with PeerInterface "eno1", which
+	// renders a BIRD neighbor of the form "fe80::1%eno1".  PeerInterface does not enable
+	// interface-only/unnumbered peering (a PeerIP is still required), and the shipped BIRD does
+	// not support advertising IPv4 routes over an IPv6 next hop (RFC 5549).
+	// +optional
+	// +kubebuilder:validation:MaxLength=15
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9_.-]+$`
+	PeerInterface string `json:"peerInterface,omitempty" validate:"omitempty,ifaceName"`
 
 	// The AS Number of the peer.
 	// +optional

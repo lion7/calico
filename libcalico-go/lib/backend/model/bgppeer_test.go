@@ -68,4 +68,22 @@ var _ = DescribeTable(
 		NodeBGPPeerKey{Nodename: "random-node-2", PeerIP: netip.MustParseAddr("aabb:aabb::ffff"), Port: 123},
 		false,
 	),
+	Entry(
+		"node BGP link-local peer scoped to an interface",
+		"/calico/bgp/v1/host/random-node-3/peer_v6/fe80::1%eno1",
+		NodeBGPPeerKey{Nodename: "random-node-3", PeerIP: netip.MustParseAddr("fe80::1"), Port: 179, Interface: "eno1"},
+		false,
+	),
+	Entry(
+		"node BGP link-local peer scoped to a hyphenated interface with port",
+		"/calico/bgp/v1/host/random-node-3/peer_v6/fe80::1-500%br-ex",
+		NodeBGPPeerKey{Nodename: "random-node-3", PeerIP: netip.MustParseAddr("fe80::1"), Port: 500, Interface: "br-ex"},
+		false,
+	),
+	Entry(
+		"global BGP link-local peer scoped to an interface",
+		"/calico/bgp/v1/global/peer_v6/fe80::1%eno1",
+		GlobalBGPPeerKey{PeerIP: netip.MustParseAddr("fe80::1"), Port: 179, Interface: "eno1"},
+		true,
+	),
 )

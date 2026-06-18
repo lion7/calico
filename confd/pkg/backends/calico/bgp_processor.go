@@ -35,6 +35,10 @@ import (
 // NodeName gets the node name from environment
 var NodeName = os.Getenv("NODENAME")
 
+// maxBIRDSymLen is BIRD's maximum length for an unquoted symbol (such as a
+// protocol name). Symbols longer than this cause BIRD to reject the config.
+const maxBIRDSymLen = 64
+
 // BGP configuration cache
 type bgpConfigCache struct {
 	config   *types.BirdBGPConfig
@@ -528,11 +532,33 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 	if peer.Port > 0 {
 		peerName = fmt.Sprintf("%s_port_%d", peerName, peer.Port)
 	}
+	// Include the scope interface in the peer name so that link-local peers on
+	// different interfaces yield distinct BIRD protocol names. Replace "." and
+	// "-" with "_": both are valid in Linux interface names but not in an
+	// unquoted BIRD protocol symbol (e.g. "br-ex").
+	if peer.Interface != "" {
+		ifaceName := strings.NewReplacer(".", "_", "-", "_").Replace(peer.Interface)
+		peerName = fmt.Sprintf("%s_%s", peerName, ifaceName)
+	}
+
+	// Unlike BGPFilter names (see truncateBGPFilterName), we deliberately do not
+	// truncate/hash the peer name: the inputs are bounded (peerInterface is
+	// capped at 15 chars by the API) and there is no separate user-facing
+	// reference that would have to match a truncated form. An overflow is only
+	// possible in the extreme corner of a full link-local address plus an
+	// explicit port plus a near-maximal interface name. Rather than silently
+	// emit a config BIRD will reject, surface it as a warning so the cause is
+	// diagnosable.
+	if len(peerName) > maxBIRDSymLen {
+		logc.Warnf("Generated BGP peer name %q is %d characters, exceeding BIRD's %d-character symbol limit; bird may reject the generated config. Use a shorter peerInterface name to avoid this.",
+			peerName, len(peerName), maxBIRDSymLen)
+	}
 
 	result := &types.BirdBGPPeer{
-		Name: peerName,
-		IP:   peerIP,
-		Type: strings.ToLower(prefix),
+		Name:      peerName,
+		IP:        peerIP,
+		Interface: peer.Interface,
+		Type:      strings.ToLower(prefix),
 	}
 
 	// Basic fields
@@ -635,7 +661,6 @@ func (c *client) buildPeerFromData(peer *backends.BGPPeer, prefix string, config
 // Prefix 'bgp_' = 4 chars, Suffix '_importFilterV4' or '_exportFilterV4' = 15 chars
 // Total overhead = 4 + 15 = 19 chars, Available for name = 64 - 19 = 45 chars
 func truncateBGPFilterName(name string) string {
-	const maxBIRDSymLen = 64
 	// Calculate max length for the filter name part
 	// Format: 'bgp_<name>_importFilterV4' or 'bgp_<name>_exportFilterV4'
 	prefixAndSuffix := "bgp__importFilterV4" // 19 chars (same for export)

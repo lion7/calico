@@ -78,6 +78,8 @@ func init() {
 	peerv4_1 := "9.9.9.9:4444"
 	peerv6_1 := "[aabb::ffff]:4444"
 
+	ttl := uint8(2)
+
 	bad_ipv4_1 := "999.999.999.999"
 	bad_ipv6_1 := "xyz:::"
 
@@ -2629,6 +2631,61 @@ func init() {
 		Entry("BGPPeer with invalid SourceAddress", &api.BGPPeer{
 			ObjectMeta: v1.ObjectMeta{Name: "test-peer"},
 			Spec:       api.BGPPeerSpec{SourceAddress: api.SourceAddress("rubbish")},
+		}, false),
+
+		// BGPPeer PeerInterface (IPv6 link-local unnumbered-style peering).
+		// The link-local address-family check is enforced both by the Go struct
+		// validator (exercised directly by these value-form entries) and, for raw
+		// CRD writes, by a CEL XValidation rule (covered in test/validation).
+		Entry("should accept BGPPeerSpec with link-local PeerIP and PeerInterface", api.BGPPeerSpec{
+			PeerIP: "fe80::2ec8:1bff:feab:9e54", PeerInterface: "eno1",
+		}, true),
+		Entry("should accept BGPPeerSpec with link-local PeerIP, PeerInterface and ASNumber", api.BGPPeerSpec{
+			PeerIP: "fe80::1", PeerInterface: "eth0", ASNumber: as61234,
+		}, true),
+		Entry("should reject BGPPeerSpec with IPv4 PeerIP and PeerInterface", api.BGPPeerSpec{
+			PeerIP: "192.168.1.1", PeerInterface: "eno1",
+		}, false),
+		Entry("should reject BGPPeerSpec with global IPv6 PeerIP and PeerInterface", api.BGPPeerSpec{
+			PeerIP: "2001:db8::1", PeerInterface: "eno1",
+		}, false),
+		Entry("should reject BGPPeerSpec with IPv4 link-local PeerIP and PeerInterface", api.BGPPeerSpec{
+			PeerIP: "169.254.0.1", PeerInterface: "eno1",
+		}, false),
+		Entry("should reject BGPPeerSpec with malformed PeerInterface", api.BGPPeerSpec{
+			PeerIP: "fe80::1", PeerInterface: "eno1/bad",
+		}, false),
+		Entry("should reject BGPPeerSpec with wildcard PeerInterface", api.BGPPeerSpec{
+			PeerIP: "fe80::1", PeerInterface: "*",
+		}, false),
+		Entry("should reject BGPPeerSpec with too-long PeerInterface", api.BGPPeerSpec{
+			PeerIP: "fe80::1", PeerInterface: "0123456789abcdef",
+		}, false),
+		// Cross-field presence/compatibility rules are enforced by CEL
+		// XValidation, so these use the full object form so the CRD rules run.
+		Entry("should accept BGPPeer with link-local PeerIP and PeerInterface", &api.BGPPeer{
+			ObjectMeta: v1.ObjectMeta{Name: "test-peer"},
+			Spec:       api.BGPPeerSpec{PeerIP: "fe80::1", PeerInterface: "eno1"},
+		}, true),
+		Entry("should reject BGPPeer with PeerInterface but no PeerIP", &api.BGPPeer{
+			ObjectMeta: v1.ObjectMeta{Name: "test-peer"},
+			Spec:       api.BGPPeerSpec{PeerInterface: "eno1"},
+		}, false),
+		Entry("should reject BGPPeer with PeerInterface and PeerSelector", &api.BGPPeer{
+			ObjectMeta: v1.ObjectMeta{Name: "test-peer"},
+			Spec:       api.BGPPeerSpec{PeerInterface: "eno1", PeerSelector: "has(foo)"},
+		}, false),
+		Entry("should reject BGPPeer with PeerInterface and LocalWorkloadSelector", &api.BGPPeer{
+			ObjectMeta: v1.ObjectMeta{Name: "test-peer"},
+			Spec:       api.BGPPeerSpec{PeerIP: "fe80::1", PeerInterface: "eno1", LocalWorkloadSelector: "has(foo)", ASNumber: as61234},
+		}, false),
+		Entry("should reject BGPPeer with PeerInterface and TTLSecurity", &api.BGPPeer{
+			ObjectMeta: v1.ObjectMeta{Name: "test-peer"},
+			Spec:       api.BGPPeerSpec{PeerIP: "fe80::1", PeerInterface: "eno1", TTLSecurity: &ttl},
+		}, false),
+		Entry("should reject BGPPeer with PeerInterface and ReachableBy", &api.BGPPeer{
+			ObjectMeta: v1.ObjectMeta{Name: "test-peer"},
+			Spec:       api.BGPPeerSpec{PeerIP: "fe80::1", PeerInterface: "eno1", ReachableBy: "fe80::2"},
 		}, false),
 
 		// BGPPeer MaxRestartTime
